@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as dashboardApi from '../api/dashboard';
 import { Dashboard } from './Dashboard';
@@ -18,6 +18,8 @@ const groceries = {
 
 describe('Dashboard', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-15T12:00:00.000Z'));
     vi.clearAllMocks();
     vi.mocked(dashboardApi.fetchDashboard).mockResolvedValue({
       month: '2026-08',
@@ -72,6 +74,8 @@ describe('Dashboard', () => {
       },
     });
   });
+
+  afterEach(() => vi.useRealTimers());
 
   it('renders focused overview and report views', async () => {
     const { rerender } = render(
