@@ -46,7 +46,7 @@ automated tests, and production container workflows in one repository.
 | -------- | ------------------------------------------------------------- |
 | Client   | React 19, TypeScript, Vite 8                                  |
 | API      | Node.js 24, Express 5, TypeScript, Zod, Helmet                |
-| Data     | PostgreSQL 18, Prisma 7                                       |
+| Data     | PostgreSQL, Prisma 7                                          |
 | Testing  | Vitest, Testing Library, Supertest                            |
 | Tooling  | npm workspaces, ESLint, Prettier, Docker Compose              |
 | Delivery | GitHub Actions, GHCR images, SBOM and provenance attestations |
@@ -89,23 +89,42 @@ See [docs/architecture.md](docs/architecture.md) for system boundaries and
 
 - Node.js 24
 - npm
-- Docker Desktop
 - Git
+- Docker Desktop for offline PostgreSQL or the isolated API test database
 
-Clone and prepare the complete development environment:
+### One-time online setup
+
+Use a hosted development PostgreSQL database to run Savent without Docker.
+Supabase hosts PostgreSQL. Express, Prisma and Savent's cookie-based login
+continue to handle application traffic.
 
 ```bash
-git clone https://github.com/builtbynandan/Savent.git
-cd Savent
+nvm use
+npm ci
+npm run setup:env
+```
+
+Follow the [hosted database guide](docs/hosted-postgres.md) to configure the
+Session pooler, add backend-only credentials, apply migrations and seed the demo.
+
+### One-time offline setup
+
+Start Docker Desktop and run this from the repository root with the local
+`DATABASE_URL` in `apps/server/.env` (or let it create the file from the template):
+
+```bash
 nvm use
 npm run setup
 ```
 
-`npm run setup` installs dependencies, preserves an existing local `.env`,
-starts PostgreSQL, applies committed migrations, and restores deterministic
-demo data. It is safe to run again.
+`npm run setup` installs dependencies, preserves an existing `.env`,
+starts local PostgreSQL, applies committed migrations, and creates the demo
+workspace if it is absent. It checks that the selected database is local.
+On later offline sessions run `npm run db:up` if PostgreSQL is stopped.
 
-Start the client and API together:
+### Everyday startup
+
+Start the client and API together with either database selected:
 
 ```bash
 npm run dev
@@ -123,10 +142,19 @@ Password: Demo1234!
 
 ## Verification
 
-Run the same primary quality gate used by CI:
+The API integration tests require a dedicated loopback `savent_test` database.
+The test runner reads `TEST_DATABASE_URL` and never falls back to `DATABASE_URL`.
+The optional Compose service uses port `55432` and temporary storage. The
+following commands export the test URL and explicitly clear any migration
+override for the setup commands only:
 
 ```bash
+docker compose up -d --wait test-database
+export TEST_DATABASE_URL='postgresql://savent:savent@127.0.0.1:55432/savent_test?schema=public'
+DATABASE_URL="$TEST_DATABASE_URL" MIGRATION_DATABASE_URL= npm run db:migrate:deploy
+DATABASE_URL="$TEST_DATABASE_URL" npm run db:seed
 npm run check
+docker compose stop test-database
 ```
 
 The suite covers shared contracts, authentication and ownership boundaries,
@@ -141,19 +169,20 @@ npm audit --omit=dev
 
 ## Commands
 
-| Command                                 | Purpose                                                    |
-| --------------------------------------- | ---------------------------------------------------------- |
-| `npm run setup`                         | Prepare dependencies, environment, database, and demo data |
-| `npm run dev`                           | Start the client and API in watch mode                     |
-| `npm run check`                         | Run formatting, linting, types, tests, and builds          |
-| `npm test`                              | Run all automated tests                                    |
-| `npm run db:up` / `npm run db:down`     | Start or stop local PostgreSQL                             |
-| `npm run db:migrate`                    | Create and apply a development migration                   |
-| `npm run db:migrate:deploy`             | Apply committed migrations                                 |
-| `npm run db:seed`                       | Restore the deterministic demo workspace                   |
-| `npm run prod:build`                    | Build production client and API images                     |
-| `npm run prod:up` / `npm run prod:down` | Start or stop the production stack                         |
-| `npm run prod:logs`                     | Follow production container logs                           |
+| Command                                 | Purpose                                                     |
+| --------------------------------------- | ----------------------------------------------------------- |
+| `npm run setup`                         | Prepare dependencies, environment, database, and demo data  |
+| `npm run dev`                           | Start the client and API in watch mode                      |
+| `npm run check`                         | Run formatting, linting, types, tests, and builds           |
+| `npm test`                              | Run all automated tests                                     |
+| `npm run db:up` / `npm run db:down`     | Start or stop local PostgreSQL                              |
+| `npm run db:migrate`                    | Create and apply a development migration                    |
+| `npm run db:migrate:deploy`             | Apply committed migrations                                  |
+| `npm run db:migrate:status`             | Check the selected migration database                       |
+| `npm run db:seed`                       | Create the demo workspace once in a non-production database |
+| `npm run prod:build`                    | Build production client and API images                      |
+| `npm run prod:up` / `npm run prod:down` | Start or stop the production stack                          |
+| `npm run prod:logs`                     | Follow production container logs                            |
 
 ## API surface
 
