@@ -1,5 +1,3 @@
-import 'dotenv/config';
-
 import {
   AccountType,
   CategoryKind,

@@ -144,18 +144,20 @@ Password: Demo1234!
 
 The API integration tests require a dedicated loopback `savent_test` database.
 The test runner reads `TEST_DATABASE_URL` and never falls back to `DATABASE_URL`.
-The optional Compose service uses port `55432` and temporary storage. The
-following commands export the test URL and explicitly clear any migration
-override for the setup commands only:
+With Docker running, prepare the isolated database and run the quality gate:
 
 ```bash
-docker compose up -d --wait test-database
-export TEST_DATABASE_URL='postgresql://savent:savent@127.0.0.1:55432/savent_test?schema=public'
-DATABASE_URL="$TEST_DATABASE_URL" MIGRATION_DATABASE_URL= npm run db:migrate:deploy
-DATABASE_URL="$TEST_DATABASE_URL" npm run db:seed
+npm run test:setup
 npm run check
-docker compose stop test-database
 ```
+
+`test:setup` starts only the `test-database` Compose service on port `55432`,
+applies migrations and seeds demo data using the dedicated test connection. It
+adds a missing `TEST_DATABASE_URL` to the ignored `apps/server/.env` and preserves
+existing settings. An existing file created before test isolation needs this step
+even if `npm run setup` has already been run. The service uses temporary storage,
+so rerun `npm run test:setup` after stopping it or restarting Docker. To stop only
+the test service, run `docker compose stop test-database`.
 
 The suite covers shared contracts, authentication and ownership boundaries,
 account balances, categories, transactions, budgets, dashboard calculations,
@@ -175,6 +177,7 @@ npm audit --omit=dev
 | `npm run dev`                           | Start the client and API in watch mode                      |
 | `npm run check`                         | Run formatting, linting, types, tests, and builds           |
 | `npm test`                              | Run all automated tests                                     |
+| `npm run test:setup`                    | Start, migrate, and seed the isolated local test database   |
 | `npm run db:up` / `npm run db:down`     | Start or stop local PostgreSQL                              |
 | `npm run db:migrate`                    | Create and apply a development migration                    |
 | `npm run db:migrate:deploy`             | Apply committed migrations                                  |

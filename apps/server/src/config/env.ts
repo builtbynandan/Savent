@@ -1,6 +1,7 @@
-import 'dotenv/config';
-
+import { config } from 'dotenv';
 import { z } from 'zod';
+
+config({ override: false });
 
 function isPostgresUrl(value: string) {
   const url = URL.parse(value);
@@ -37,7 +38,7 @@ if (
     [...testUrl.searchParams.keys()].some((key) => key !== 'schema'))
 ) {
   throw new Error(
-    'TEST_DATABASE_URL must point to a dedicated savent_test database on 127.0.0.1 or [::1].',
+    'TEST_DATABASE_URL must point to a dedicated savent_test database on 127.0.0.1 or [::1]. For the bundled local test database, run npm run test:setup.',
   );
 }
 

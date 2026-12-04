@@ -1,6 +1,7 @@
-import 'dotenv/config';
-
+import { config } from 'dotenv';
 import { defineConfig } from 'prisma/config';
+
+config({ override: false });
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
