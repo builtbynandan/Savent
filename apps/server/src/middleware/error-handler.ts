@@ -7,6 +7,45 @@ import { AppError } from '../errors/app-error.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { logger } from '../lib/logger.js';
 
+const databaseUnavailableCodes = new Set([
+  'P1000',
+  'P1001',
+  'P1002',
+  'P1008',
+  'P1010',
+  'P1011',
+  'P1017',
+  'P2024',
+  'P2037',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+]);
+
+function isUnavailable(error: unknown) {
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    return databaseUnavailableCodes.has(error.errorCode ?? '');
+  }
+  if (!(error instanceof Error)) return false;
+  const code = 'code' in error ? error.code : undefined;
+  return (
+    (typeof code === 'string' && databaseUnavailableCodes.has(code)) ||
+    (error instanceof Prisma.PrismaClientKnownRequestError &&
+      code === 'P2010' &&
+      typeof error.meta?.code === 'string' &&
+      databaseUnavailableCodes.has(error.meta.code)) ||
+    /^(?:timeout exceeded when trying to connect|Connection terminated(?: unexpectedly| due to connection timeout)?)$/.test(
+      error.message,
+    )
+  );
+}
+
 export const notFoundHandler: RequestHandler = (request, response) => {
   const body = apiErrorSchema.parse({
     error: {
@@ -52,6 +91,22 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
+  if (isUnavailable(error)) {
+    logger.warn('database_unavailable', {
+      requestId: response.locals.requestId,
+    });
+    response.status(503).json(
+      apiErrorSchema.parse({
+        error: {
+          code: 'DATABASE_UNAVAILABLE',
+          message:
+            'The database is temporarily unavailable. Please try again shortly.',
+        },
+      }),
+    );
+    return;
+  }
+
   if (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'
@@ -70,7 +125,6 @@ export const errorHandler: ErrorRequestHandler = (
   logger.error('unhandled_request_error', {
     requestId: response.locals.requestId,
     errorName: error instanceof Error ? error.name : 'UnknownError',
-    errorMessage: error instanceof Error ? error.message : String(error),
   });
 
   const body = apiErrorSchema.parse({
