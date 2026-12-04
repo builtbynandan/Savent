@@ -29,6 +29,14 @@ Replace every placeholder. `CLIENT_URL` must be the exact public HTTPS origin.
 If the database password contains URL-reserved characters, percent-encode it in
 `DATABASE_URL`.
 
+Use a database dedicated to production and inject credentials through the host's
+secret store. Set `DATABASE_URL` to the runtime role's connection URL and give
+the one-shot migration job its own `MIGRATION_DATABASE_URL` when using separate
+roles. A managed-database deployment should run the API and migration job
+against that service and omit the bundled database container and its dependency.
+See the [hosted database guide](hosted-postgres.md) for role and TLS details.
+Demo seeding is blocked in production and is never part of the release workflow.
+
 Generate secrets with a password manager or a cryptographically secure secret
 generator. `METRICS_TOKEN` must contain at least 24 characters.
 

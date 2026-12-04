@@ -1,38 +1,33 @@
-import 'dotenv/config';
-
 import {
   AccountType,
   CategoryKind,
   TransactionType,
 } from '../src/generated/prisma/enums.js';
 import { prisma } from '../src/lib/prisma.js';
+import type { Prisma } from '../src/generated/prisma/client.js';
+import { env } from '../src/config/env.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 
-async function seed() {
+async function seed(database: Prisma.TransactionClient) {
+  const email = 'demo@savent.app';
+  if (
+    await database.user.findUnique({ where: { email }, select: { id: true } })
+  ) {
+    return false;
+  }
   const passwordHash = await hashPassword('Demo1234!');
-  const user = await prisma.user.upsert({
-    where: {
-      email: 'demo@savent.app',
-    },
-    update: {
+  const result = await database.user.createMany({
+    data: {
+      email,
       name: 'Ava Nguyen',
       passwordHash,
     },
-    create: {
-      email: 'demo@savent.app',
-      name: 'Ava Nguyen',
-      passwordHash,
-    },
+    skipDuplicates: true,
   });
+  if (!result.count) return false;
+  const user = await database.user.findUniqueOrThrow({ where: { email } });
 
-  // Keep repeated local/CI seeds deterministic even after the demo workspace
-  // has been edited through the UI. Sessions intentionally remain valid.
-  await prisma.budget.deleteMany({ where: { userId: user.id } });
-  await prisma.transaction.deleteMany({ where: { userId: user.id } });
-  await prisma.category.deleteMany({ where: { userId: user.id } });
-  await prisma.account.deleteMany({ where: { userId: user.id } });
-
-  const everyday = await prisma.account.create({
+  const everyday = await database.account.create({
     data: {
       userId: user.id,
       name: 'Everyday',
@@ -42,7 +37,7 @@ async function seed() {
     },
   });
 
-  const savings = await prisma.account.create({
+  const savings = await database.account.create({
     data: {
       userId: user.id,
       name: 'Savings',
@@ -105,7 +100,7 @@ async function seed() {
 
   const categories = await Promise.all(
     categoryDefinitions.map((category) =>
-      prisma.category.create({
+      database.category.create({
         data: {
           userId: user.id,
           ...category,
@@ -119,7 +114,7 @@ async function seed() {
     categories.map((category) => [category.name, category]),
   );
 
-  await prisma.transaction.createMany({
+  await database.transaction.createMany({
     data: [
       {
         userId: user.id,
@@ -494,7 +489,7 @@ async function seed() {
     ],
   });
 
-  await prisma.budget.createMany({
+  await database.budget.createMany({
     data: [
       {
         userId: user.id,
@@ -535,12 +530,26 @@ async function seed() {
     ],
   });
 
-  console.log(`Seeded Savent demo data for ${user.email}`);
+  return true;
 }
 
-seed()
-  .catch((error: unknown) => {
-    console.error(error);
+async function main() {
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Demo seeding is disabled in production.');
+  }
+  const created = await prisma.$transaction(seed, { timeout: 30_000 });
+  console.log(
+    created
+      ? 'Seeded Savent demo data for demo@savent.app.'
+      : 'The demo workspace already exists. Existing data was preserved.',
+  );
+}
+
+main()
+  .catch(() => {
+    console.error(
+      'Demo seeding failed. Verify DATABASE_URL, database privileges, and applied migrations. Demo seeding requires a non-production environment.',
+    );
     process.exitCode = 1;
   })
   .finally(async () => {

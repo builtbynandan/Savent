@@ -24,15 +24,17 @@ services:
       context: .
       dockerfile: apps/server/Dockerfile
       target: migration
-    environment: &server-environment
-      NODE_ENV: production
-      PORT: 3000
-      CLIENT_URL: ${CLIENT_URL:?Set CLIENT_URL to the public HTTPS origin}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      METRICS_TOKEN: ${METRICS_TOKEN:?Set METRICS_TOKEN}
-      RELEASE_SHA: ${RELEASE_SHA:-local-production}
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+    environment:
+      <<: &server-environment
+        NODE_ENV: production
+        PORT: 3000
+        CLIENT_URL: ${CLIENT_URL:?Set CLIENT_URL to the public HTTPS origin}
+        DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+        LOG_LEVEL: ${LOG_LEVEL:-info}
+        METRICS_TOKEN: ${METRICS_TOKEN:?Set METRICS_TOKEN}
+        RELEASE_SHA: ${RELEASE_SHA:-local-production}
+        SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
     depends_on:
       database:
         condition: service_healthy

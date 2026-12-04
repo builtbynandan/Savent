@@ -8,7 +8,7 @@ import {
 import { Router } from 'express';
 
 import { env } from '../../config/env.js';
-import { prisma } from '../../lib/prisma.js';
+import { checkDatabase } from '../../lib/prisma.js';
 import { renderMetrics } from '../../lib/metrics.js';
 
 export const monitoringRouter = Router();
@@ -30,7 +30,7 @@ monitoringRouter.get(
   ['/health/database', '/health/ready'],
   async (_request, response) => {
     try {
-      await prisma.$queryRaw`SELECT 1`;
+      await checkDatabase();
       response.status(200).json(
         databaseHealthResponseSchema.parse({
           ...serviceHealth(),

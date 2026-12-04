@@ -21,18 +21,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DATABASE_URL: postgresql://savent:savent@localhost:5432/savent?schema=public
+      DATABASE_URL: postgresql://savent:savent@127.0.0.1:5432/savent_test?schema=public
+      TEST_DATABASE_URL: postgresql://savent:savent@127.0.0.1:5432/savent_test?schema=public
     services:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: savent
+          POSTGRES_DB: savent_test
           POSTGRES_USER: savent
           POSTGRES_PASSWORD: savent
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U savent -d savent"
+          --health-cmd "pg_isready -U savent -d savent_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10

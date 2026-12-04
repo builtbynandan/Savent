@@ -6,9 +6,10 @@ import {
   transactionsResponseSchema,
 } from '@savent/contracts';
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { app } from '../src/app.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import { prisma } from '../src/lib/prisma.js';
 
 const registeredEmails: string[] = [];
@@ -19,6 +20,27 @@ afterAll(async () => {
 });
 
 describe('authentication API', () => {
+  it('returns service unavailable when login cannot reach PostgreSQL', async () => {
+    const lookup = vi.spyOn(prisma.user, 'findUnique').mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('private database details', {
+        code: 'P1001',
+        clientVersion: Prisma.prismaVersion.client,
+      }),
+    );
+    try {
+      const response = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'demo@savent.app', password: 'Demo1234!' })
+        .expect(503);
+      expect(apiErrorSchema.parse(response.body).error.code).toBe(
+        'DATABASE_UNAVAILABLE',
+      );
+      expect(response.text).not.toContain('private database details');
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
   it('protects private transaction routes', async () => {
     const response = await request(app).get('/api/transactions').expect(401);
     expect(apiErrorSchema.parse(response.body).error.code).toBe(
