@@ -63,7 +63,10 @@ export const errorHandler: ErrorRequestHandler = (
   response,
   next,
 ) => {
-  void next;
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
 
   if (error instanceof AppError) {
     const body = apiErrorSchema.parse({
@@ -89,6 +92,31 @@ export const errorHandler: ErrorRequestHandler = (
 
     response.status(400).json(body);
     return;
+  }
+
+  if (error instanceof Error && 'type' in error) {
+    if (error.type === 'entity.parse.failed') {
+      response.status(400).json(
+        apiErrorSchema.parse({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'The request body must be valid JSON',
+          },
+        }),
+      );
+      return;
+    }
+    if (error.type === 'entity.too.large') {
+      response.status(413).json(
+        apiErrorSchema.parse({
+          error: {
+            code: 'PAYLOAD_TOO_LARGE',
+            message: 'The request body exceeds the size limit',
+          },
+        }),
+      );
+      return;
+    }
   }
 
   if (isUnavailable(error)) {

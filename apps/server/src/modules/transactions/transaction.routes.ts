@@ -6,6 +6,8 @@ import {
 } from '@savent/contracts';
 import { Router } from 'express';
 
+import { authenticatedUser } from '../../middleware/authentication.js';
+
 import {
   createTransaction,
   deleteTransaction,
@@ -21,27 +23,27 @@ transactionRouter.get('/', async (request, response) => {
   const query = transactionQuerySchema.parse(request.query);
   response
     .status(200)
-    .json(await listTransactions(response.locals.userId as string, query));
+    .json(await listTransactions(authenticatedUser(response).id, query));
 });
 
 transactionRouter.get('/options', async (_request, response) => {
   response
     .status(200)
-    .json(await getTransactionOptions(response.locals.userId as string));
+    .json(await getTransactionOptions(authenticatedUser(response).id));
 });
 
 transactionRouter.post('/', async (request, response) => {
   const input = createTransactionSchema.parse(request.body);
   response
     .status(201)
-    .json(await createTransaction(response.locals.userId as string, input));
+    .json(await createTransaction(authenticatedUser(response).id, input));
 });
 
 transactionRouter.get('/:id', async (request, response) => {
   const { id } = transactionIdParamsSchema.parse(request.params);
   response
     .status(200)
-    .json(await getTransaction(response.locals.userId as string, id));
+    .json(await getTransaction(authenticatedUser(response).id, id));
 });
 
 transactionRouter.put('/:id', async (request, response) => {
@@ -49,12 +51,12 @@ transactionRouter.put('/:id', async (request, response) => {
   const input = updateTransactionSchema.parse(request.body);
   response
     .status(200)
-    .json(await updateTransaction(response.locals.userId as string, id, input));
+    .json(await updateTransaction(authenticatedUser(response).id, id, input));
 });
 
 transactionRouter.delete('/:id', async (request, response) => {
   const { id } = transactionIdParamsSchema.parse(request.params);
   response
     .status(200)
-    .json(await deleteTransaction(response.locals.userId as string, id));
+    .json(await deleteTransaction(authenticatedUser(response).id, id));
 });

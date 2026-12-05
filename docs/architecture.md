@@ -29,6 +29,20 @@ import `@savent/contracts`. Database models stay inside the server; API
 contracts are designed for clients rather than exposing Prisma records
 directly.
 
+The server is a modular monolith. Accounts, transactions, categories and
+reports share a database and must agree on ownership and monetary semantics.
+Feature modules keep business rules near their routes, and Prisma transactions
+coordinate multi-table writes directly.
+
+## Client boundaries
+
+- `App.tsx` restores sessions and switches between sign-in and the authenticated workspace.
+- `Workspace.tsx` owns navigation and refreshes related views after mutations.
+- `src/features/transactions` groups the transaction form, filters, history,
+  details and their component tests.
+- `src/api` handles credentialed fetches, shared response schemas and session expiry.
+- `src/components` contains the other workspace views and shared UI primitives.
+
 ## Server boundaries
 
 - `src/config` validates process-level configuration at startup.
@@ -44,9 +58,9 @@ its route, validation, service, and repository code close together. Keep
 
 ## Request flow
 
-1. Express receives and parses an HTTP request.
-2. Observability middleware assigns or propagates a request ID and records the
+1. Observability middleware assigns or propagates a request ID and records the
    request duration, status, and normalised path.
+2. Express parses the request body with a configured size limit.
 3. Authentication middleware hashes the opaque session cookie and resolves its
    unexpired database session.
 4. A shared Zod contract validates boundary input.
@@ -59,6 +73,8 @@ Health and authentication entry endpoints are public. Transaction endpoints
 are mounted behind `requireAuthentication` and never select a hard-coded demo
 user. New registrations create starter accounts and categories in the same
 database transaction as the user, preventing partially prepared workspaces.
+The route reads the typed authenticated user from the middleware, and the API
+uses `Cache-Control: no-store` on responses.
 
 ## Account lifecycle
 
@@ -130,6 +146,18 @@ checks PostgreSQL and should control whether a deployment receives traffic.
 The metrics endpoint can be protected with a bearer token. Production images
 run as non-root users and expose immutable release identifiers for correlation
 between deployments, health responses, metrics, and logs.
+
+## Database environments
+
+Supabase provides managed PostgreSQL in hosted development. Express and Prisma
+still own API access and data access. The runtime role uses the application
+tables, while a separate migration role owns the schema and migration history.
+This limits what leaked runtime credentials could change. See the
+[hosted setup guide](hosted-postgres.md) for connection settings and grants.
+
+API tests use a disposable loopback database so fixtures and cleanup cannot
+reach a shared development database. The runtime and migration URLs for that
+database are explicitly set by local setup and CI.
 
 ## Client preferences and accessibility
 

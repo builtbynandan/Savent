@@ -41,6 +41,32 @@ describe('health endpoints', () => {
     expect(response.text).toContain('savent_process_uptime_seconds');
   });
 
+  it('uses route templates and excludes raw path and query values from metrics', async () => {
+    const agent = request.agent(app);
+    await agent
+      .post('/api/auth/login')
+      .send({ email: 'demo@savent.app', password: 'Demo1234!' })
+      .expect(200);
+    try {
+      await agent
+        .get('/api/transactions/arbitrary-path-value?search=private-query')
+        .expect(400);
+      await request(app)
+        .get('/api/transactions/unauthenticated-path-value')
+        .expect(401);
+      const response = await request(app).get('/api/metrics').expect(200);
+      expect(response.text).toContain(
+        'path="/api/transactions/:id",status="400"',
+      );
+      expect(response.text).toContain('path="/unmatched",status="401"');
+      expect(response.text).not.toMatch(
+        /arbitrary-path-value|unauthenticated-path-value|private-query/,
+      );
+    } finally {
+      await agent.post('/api/auth/logout').expect(200);
+    }
+  });
+
   it('propagates a safe upstream request identifier', async () => {
     const response = await request(app)
       .get('/api/health/live')
@@ -52,6 +78,28 @@ describe('health endpoints', () => {
 });
 
 describe('error responses', () => {
+  it('returns a safe 400 response for malformed JSON', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .type('json')
+      .send('{"password":"private-body-value"')
+      .expect(400);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect(response.text).not.toContain('private-body-value');
+  });
+
+  it('returns 413 when a JSON body exceeds the configured limit', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({ unused: 'x'.repeat(1024 * 1024) })
+      .expect(413);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe(
+      'PAYLOAD_TOO_LARGE',
+    );
+  });
+
   it('returns a structured error for unknown routes', async () => {
     const response = await request(app).get('/api/does-not-exist').expect(404);
 

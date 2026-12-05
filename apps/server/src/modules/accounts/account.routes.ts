@@ -7,6 +7,8 @@ import {
 } from '@savent/contracts';
 import { Router } from 'express';
 
+import { authenticatedUser } from '../../middleware/authentication.js';
+
 import {
   createAccount,
   listAccounts,
@@ -21,10 +23,7 @@ accountRouter.get('/', async (request, response) => {
   response
     .status(200)
     .json(
-      await listAccounts(
-        response.locals.userId as string,
-        query.includeArchived,
-      ),
+      await listAccounts(authenticatedUser(response).id, query.includeArchived),
     );
 });
 
@@ -32,7 +31,7 @@ accountRouter.post('/', async (request, response) => {
   const input = createAccountSchema.parse(request.body);
   response
     .status(201)
-    .json(await createAccount(response.locals.userId as string, input));
+    .json(await createAccount(authenticatedUser(response).id, input));
 });
 
 accountRouter.put('/:id', async (request, response) => {
@@ -40,7 +39,7 @@ accountRouter.put('/:id', async (request, response) => {
   const input = updateAccountSchema.parse(request.body);
   response
     .status(200)
-    .json(await updateAccount(response.locals.userId as string, id, input));
+    .json(await updateAccount(authenticatedUser(response).id, id, input));
 });
 
 accountRouter.patch('/:id/archive', async (request, response) => {
@@ -49,10 +48,6 @@ accountRouter.patch('/:id/archive', async (request, response) => {
   response
     .status(200)
     .json(
-      await setAccountArchived(
-        response.locals.userId as string,
-        id,
-        isArchived,
-      ),
+      await setAccountArchived(authenticatedUser(response).id, id, isArchived),
     );
 });

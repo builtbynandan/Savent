@@ -1,9 +1,34 @@
 import { randomUUID } from 'node:crypto';
 
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 
 import { logger } from '../lib/logger.js';
 import { observeRequest } from '../lib/metrics.js';
+
+declare module 'express-serve-static-core' {
+  interface Locals {
+    requestId?: string;
+    routeBase?: string;
+  }
+}
+
+function routeLabel(request: Request, base: string) {
+  // Express route definitions are finite; raw URLs and IDs are not.
+  const path: unknown = request.route?.path;
+  if (typeof path === 'string') {
+    return `${base}${path === '/' && base ? '' : path}`;
+  }
+  if (Array.isArray(path)) {
+    const actualPath = request.originalUrl
+      .split('?')[0]
+      ?.toLowerCase()
+      .replace(/\/$/, '');
+    const matched =
+      path.find((entry) => `${base}${entry}` === actualPath) ?? path[0];
+    if (typeof matched === 'string') return `${base}${matched}`;
+  }
+  return '/unmatched';
+}
 
 export const requestObservability: RequestHandler = (
   request,
@@ -22,10 +47,7 @@ export const requestObservability: RequestHandler = (
   response.once('finish', () => {
     const durationMilliseconds =
       Number(process.hrtime.bigint() - startedAt) / 1_000_000;
-    const requestPath =
-      response.statusCode === 404
-        ? '/unmatched'
-        : (request.originalUrl.split('?')[0] ?? request.path);
+    const requestPath = routeLabel(request, response.locals.routeBase ?? '');
     observeRequest(
       request.method,
       requestPath,

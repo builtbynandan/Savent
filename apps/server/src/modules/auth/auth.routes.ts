@@ -7,6 +7,7 @@ import { Router } from 'express';
 
 import { env } from '../../config/env.js';
 import {
+  authenticatedUser,
   readSessionToken,
   requireAuthentication,
 } from '../../middleware/authentication.js';
@@ -65,5 +66,7 @@ authRouter.post('/logout', async (request, response) => {
 authRouter.get('/me', requireAuthentication, (_request, response) => {
   response
     .status(200)
-    .json(authResponseSchema.parse({ data: { user: response.locals.user } }));
+    .json(
+      authResponseSchema.parse({ data: { user: authenticatedUser(response) } }),
+    );
 });

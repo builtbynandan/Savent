@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import type { RequestHandler } from 'express';
 
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -20,6 +21,10 @@ app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(requestObservability);
+app.use('/api', (_request, response, next) => {
+  response.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 app.use(
   cors({
@@ -30,12 +35,23 @@ app.use(
 
 app.use(express.json({ limit: '1mb' }));
 
-app.use('/api', monitoringRouter);
-app.use('/api/auth', authRouter);
-app.use('/api/accounts', requireAuthentication, accountRouter);
-app.use('/api/categories', requireAuthentication, categoryRouter);
-app.use('/api/dashboard', requireAuthentication, dashboardRouter);
-app.use('/api/transactions', requireAuthentication, transactionRouter);
+function mountApi(path: string, ...handlers: RequestHandler[]) {
+  app.use(
+    path,
+    (_request, response, next) => {
+      response.locals.routeBase = path;
+      next();
+    },
+    ...handlers,
+  );
+}
+
+mountApi('/api', monitoringRouter);
+mountApi('/api/auth', authRouter);
+mountApi('/api/accounts', requireAuthentication, accountRouter);
+mountApi('/api/categories', requireAuthentication, categoryRouter);
+mountApi('/api/dashboard', requireAuthentication, dashboardRouter);
+mountApi('/api/transactions', requireAuthentication, transactionRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

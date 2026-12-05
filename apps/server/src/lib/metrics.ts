@@ -5,17 +5,8 @@ interface Metric {
 
 const requests = new Map<string, Metric>();
 
-function normalisePath(path: string) {
-  return path
-    .replace(
-      /\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?=\/|$)/gi,
-      '/:id',
-    )
-    .replace(/\/\d+(?=\/|$)/g, '/:id');
-}
-
 function labels(method: string, path: string, status: number) {
-  return `method="${method}",path="${normalisePath(path)}",status="${status}"`;
+  return `method="${method}",path="${path}",status="${status}"`;
 }
 
 export function observeRequest(

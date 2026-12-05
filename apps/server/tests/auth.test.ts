@@ -62,6 +62,7 @@ describe('authentication API', () => {
     expect(registered).toMatchObject({ name: 'Cycle Three', email });
 
     const meResponse = await agent.get('/api/auth/me').expect(200);
+    expect(meResponse.headers['cache-control']).toBe('no-store');
     expect(authResponseSchema.parse(meResponse.body).data.user.id).toBe(
       registered.id,
     );

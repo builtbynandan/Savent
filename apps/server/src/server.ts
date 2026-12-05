@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { clearTimeout, setTimeout } from 'node:timers';
 
 import { app } from './app.js';
@@ -12,21 +13,6 @@ logger.info('database_connecting', { database });
 try {
   await checkDatabase();
   logger.info('database_connected', { database });
-
-  const server = app.listen(env.PORT, () => {
-    logger.info('server_started', { port: env.PORT });
-  });
-
-  function shutdown(signal: string) {
-    logger.info('shutdown_started', { signal });
-    server.close((error) => {
-      if (error) process.exitCode = 1;
-      void disconnect();
-    });
-  }
-
-  process.once('SIGINT', () => shutdown('SIGINT'));
-  process.once('SIGTERM', () => shutdown('SIGTERM'));
 } catch {
   logger.error('database_connection_failed', {
     database,
@@ -36,6 +22,38 @@ try {
   });
   process.exitCode = 1;
   await disconnect();
+}
+
+if (!process.exitCode) {
+  const server = app.listen(env.PORT);
+  try {
+    await once(server, 'listening');
+    logger.info('server_started', { port: env.PORT });
+
+    let closing = false;
+    function shutdown(signal: string) {
+      if (closing) return;
+      closing = true;
+      logger.info('shutdown_started', { signal });
+      const deadline = setTimeout(() => {
+        logger.error('shutdown_timed_out');
+        process.exit(1);
+      }, 10_000).unref();
+      server.close((error) => {
+        if (error) process.exitCode = 1;
+        void disconnect().finally(() => clearTimeout(deadline));
+      });
+    }
+
+    process.once('SIGINT', () => shutdown('SIGINT'));
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+  } catch (error) {
+    const code =
+      error instanceof Error && 'code' in error ? error.code : undefined;
+    logger.error('server_listen_failed', { port: env.PORT, code });
+    process.exitCode = 1;
+    await disconnect();
+  }
 }
 
 async function disconnect() {

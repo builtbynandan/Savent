@@ -103,6 +103,27 @@ npm run db:migrate:deploy
 npm run db:migrate:status
 ```
 
+### macOS Prisma certificate error
+
+If the native Prisma engine returns `P1011` even though the Supabase CA and
+connection have been verified, start Docker and use the existing Linux
+migration image from the repository root:
+
+```bash
+npm run db:migrate:linux -- status
+# Once status confirms the intended target and expected pending migrations:
+npm run db:migrate:linux -- deploy
+npm run db:migrate:linux -- status
+```
+
+The command requires matching Supabase Session pooler targets in the ignored
+`apps/server/.env`, with `sslcert` on the migration URL. It builds the pinned
+Prisma engine in the same image used for release migrations, mounts the CA
+read-only, and passes only the migration URL over standard input. TLS
+verification stays enabled. Everyday hosted startup still uses `npm run dev`.
+
+### Grant runtime access
+
 Back in the project's SQL Editor, grant the runtime role only the permissions
 needed by Savent and its demo seed. Apply grants for new application tables
 explicitly in future releases.

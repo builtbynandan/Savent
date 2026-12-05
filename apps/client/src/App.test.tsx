@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchCurrentUser } from './api/auth';
+import { fetchCurrentUser, logout } from './api/auth';
 import { sessionExpiredEvent } from './api/client';
 import { fetchTransactionOptions, fetchTransactions } from './api/transactions';
 import App from './App';
@@ -32,10 +32,10 @@ vi.mock('./components/Categories', () => ({
 vi.mock('./components/Dashboard', () => ({
   Dashboard: ({ view }: { view: string }) => <h1>{view} workspace</h1>,
 }));
-vi.mock('./components/TransactionForm', () => ({
+vi.mock('./features/transactions/TransactionForm', () => ({
   TransactionForm: () => <div>Transaction form</div>,
 }));
-vi.mock('./components/TransactionList', () => ({
+vi.mock('./features/transactions/TransactionList', () => ({
   TransactionList: () => <div>Transaction list</div>,
 }));
 
@@ -100,5 +100,53 @@ describe('App shell', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Your session expired. Sign in again to continue.',
     );
+  });
+
+  it('keeps account options errors visible when transaction history loads and retries them', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '#transactions';
+    vi.mocked(fetchTransactionOptions).mockRejectedValueOnce(
+      new Error('Options unavailable'),
+    );
+    renderApp();
+
+    expect(await screen.findByText('Transaction list')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Options unavailable');
+    expect(
+      screen.queryByText('Preparing transaction form…'),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+    );
+    expect(fetchTransactionOptions).toHaveBeenCalledTimes(2);
+  });
+
+  it('can apply unchanged filters without leaving history stuck loading', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '#transactions';
+    renderApp();
+
+    await screen.findByText('Transaction list');
+    const apply = screen.getByRole('button', { name: 'Apply filters' });
+    await user.click(apply);
+    await screen.findByText('Transaction list');
+    await user.click(apply);
+    expect(await screen.findByText('Transaction list')).toBeInTheDocument();
+    expect(fetchTransactions).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a sign-out failure from the overview', async () => {
+    const user = userEvent.setup();
+    vi.mocked(logout).mockRejectedValueOnce(new Error('Could not sign out'));
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not sign out',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'overview workspace' }),
+    ).toBeInTheDocument();
   });
 });
