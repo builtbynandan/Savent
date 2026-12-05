@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "description": "A full-stack personal finance and expense tracking application",
   "scripts": {
-    "setup": "npm install && npm run setup:env -- --local && npm run db:up && npm run db:generate && npm run db:migrate:deploy && npm run db:seed",
+    "setup": "npm ci && npm run setup:env -- --local && npm run db:up && npm run db:migrate:deploy && npm run db:seed",
     "setup:env": "node scripts/setup-env.mjs",
-    "predev": "npm run build --workspace=@savent/contracts",
-    "dev": "concurrently --kill-others-on-fail --names client,server --prefix-colors cyan,magenta \"npm run dev:client\" \"npm run dev:server\"",
+    "predev": "npm run build --workspace=@savent/contracts && npm run db:generate",
+    "dev": "concurrently --kill-others-on-fail --names client,server --prefix-colors cyan,magenta \"npm --ignore-scripts run dev --workspace=@savent/client\" \"npm --ignore-scripts run dev --workspace=@savent/server\"",
     "dev:client": "npm run dev --workspace=@savent/client",
     "dev:server": "npm run dev --workspace=@savent/server",
     "build": "npm run build --workspaces --if-present",
@@ -20,11 +20,12 @@
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "db:up": "docker compose up -d --wait database",
-    "db:down": "docker compose down",
+    "db:down": "docker compose stop database",
     "db:generate": "npm run db:generate --workspace=@savent/server",
     "db:migrate": "npm run db:migrate --workspace=@savent/server",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspace=@savent/server",
     "db:migrate:status": "npm run db:migrate:status --workspace=@savent/server",
+    "db:migrate:linux": "node scripts/migrate-linux.mjs",
     "db:seed": "npm run db:seed --workspace=@savent/server",
     "db:studio": "npm run db:studio --workspace=@savent/server",
     "prod:build": "docker compose --env-file .env.production -f compose.production.yml build",
@@ -41,10 +42,13 @@
     "apps/*"
   ],
   "allowScripts": {
-    "@prisma/engines@7.9.1": true,
+    "@prisma/engines@7.10.1": true,
     "esbuild@0.28.1": true,
     "fsevents@2.3.3": true,
-    "prisma@7.9.1": true
+    "prisma@7.10.1": true
+  },
+  "overrides": {
+    "effect": "3.22.6"
   },
   "engines": {
     "node": ">=24 <25"

@@ -5,6 +5,10 @@
 node_modules
 **/node_modules
 **/dist
-coverage
+**/coverage
+apps/server/src/generated
+docs
+playwright-report
+test-results
 *.log
 .DS_Store
