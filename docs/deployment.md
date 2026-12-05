@@ -86,8 +86,8 @@ alerts for:
 ## Release images
 
 Pushing a semantic version tag such as `v1.0.0` runs the release workflow. It
-publishes signed-provenance client, server, and migration images to GitHub
-Container Registry with both the version and `latest` tags.
+publishes client, server, and migration images with SBOM and provenance
+attestations to GitHub Container Registry with both the version and `latest` tags.
 
 Before tagging:
 
