@@ -7,6 +7,8 @@ import {
 } from '@savent/contracts';
 import { Router } from 'express';
 
+import { authenticatedUser } from '../../middleware/authentication.js';
+
 import {
   createCategory,
   listCategories,
@@ -22,7 +24,7 @@ categoryRouter.get('/', async (request, response) => {
     .status(200)
     .json(
       await listCategories(
-        response.locals.userId as string,
+        authenticatedUser(response).id,
         query.includeArchived,
       ),
     );
@@ -32,7 +34,7 @@ categoryRouter.post('/', async (request, response) => {
   const input = createCategorySchema.parse(request.body);
   response
     .status(201)
-    .json(await createCategory(response.locals.userId as string, input));
+    .json(await createCategory(authenticatedUser(response).id, input));
 });
 
 categoryRouter.put('/:id', async (request, response) => {
@@ -40,7 +42,7 @@ categoryRouter.put('/:id', async (request, response) => {
   const input = updateCategorySchema.parse(request.body);
   response
     .status(200)
-    .json(await updateCategory(response.locals.userId as string, id, input));
+    .json(await updateCategory(authenticatedUser(response).id, id, input));
 });
 
 categoryRouter.patch('/:id/archive', async (request, response) => {
@@ -49,10 +51,6 @@ categoryRouter.patch('/:id/archive', async (request, response) => {
   response
     .status(200)
     .json(
-      await setCategoryArchived(
-        response.locals.userId as string,
-        id,
-        isArchived,
-      ),
+      await setCategoryArchived(authenticatedUser(response).id, id, isArchived),
     );
 });
