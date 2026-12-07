@@ -7,6 +7,7 @@ goes. It includes a seeded demo workspace covering six months.
 - Manage accounts and categories, with archiving that preserves history.
 - Search, filter and edit transactions, including transfers between accounts.
 - Track spending against category budgets and view monthly and six-month reports.
+- Start from the Overview’s guidance when a reporting month has no activity or budgets.
 
 ![Savent overview showing August 2026 balances, spending and category budgets from the synthetic demo workspace](docs/demo-overview.jpeg)
 
@@ -66,7 +67,8 @@ first. Run `npm run db:up` on later sessions if the local database is stopped.
 Once your chosen database is ready, start both apps with `npm run dev`. Open
 [the client on port 5173](http://localhost:5173). The API listens on port 3000.
 For a seeded workspace, sign in as `demo@savent.app` with `Demo1234!`. The
-demo dataset uses fixed reporting months.
+demo dataset uses fixed reporting months. The sign-in page shows those sample
+credentials only in Vite development mode; the production build omits the hint.
 
 ## Verify changes
 

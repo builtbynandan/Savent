@@ -1,5 +1,5 @@
 import type { AuthUser } from '@savent/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { fetchCurrentUser } from './api/auth';
 import { sessionExpiredEvent } from './api/client';
@@ -7,13 +7,30 @@ import { AuthPage } from './components/AuthPage';
 import { Workspace } from './Workspace';
 import './App.css';
 
+const sessionChannelName = 'savent-session';
+
 function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    const channel =
+      typeof BroadcastChannel === 'function'
+        ? new BroadcastChannel(sessionChannelName)
+        : null;
+    sessionChannel.current = channel;
+    if (channel) {
+      channel.onmessage = (event: MessageEvent<unknown>) => {
+        if (event.data !== 'signed-out') return;
+        controller.abort();
+        setIsRestoringSession(false);
+        setUser(null);
+        setSessionError(null);
+      };
+    }
     fetchCurrentUser(controller.signal)
       .then((currentUser) => {
         if (!controller.signal.aborted) setUser(currentUser);
@@ -30,7 +47,11 @@ function App() {
       .finally(() => {
         if (!controller.signal.aborted) setIsRestoringSession(false);
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      channel?.close();
+      sessionChannel.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -71,7 +92,15 @@ function App() {
     );
   }
 
-  return <Workspace user={user} onSignedOut={() => setUser(null)} />;
+  return (
+    <Workspace
+      user={user}
+      onSignedOut={() => {
+        setUser(null);
+        sessionChannel.current?.postMessage('signed-out');
+      }}
+    />
+  );
 }
 
 export default App;

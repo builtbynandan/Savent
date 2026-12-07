@@ -23,4 +23,19 @@ describe('dashboard contracts', () => {
       }),
     ).toThrow();
   });
+
+  it('rejects budgets beyond the stored decimal precision', () => {
+    const budget = {
+      categoryId: '2ef02cc8-ecc3-4b35-a1f7-c66aad633b62',
+      month: '2026-08',
+    };
+    expect(
+      budgetInputSchema.safeParse({ ...budget, amount: '999999999999.99' })
+        .success,
+    ).toBe(true);
+    expect(
+      budgetInputSchema.safeParse({ ...budget, amount: '1000000000000.00' })
+        .success,
+    ).toBe(false);
+  });
 });

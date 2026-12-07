@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useNotifications } from './notification-context';
 import { NotificationProvider } from './Notifications';
@@ -27,4 +27,35 @@ describe('NotificationProvider', () => {
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+});
+
+it('announces a successful save and does not remove the notification while its dismiss control is focused', () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <NotificationProvider>
+        <NotificationTrigger />
+      </NotificationProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Notify' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Account added.');
+
+    const dismiss = screen.getByRole('button', {
+      name: 'Dismiss notification',
+    });
+    act(() => dismiss.focus());
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(dismiss).toHaveFocus();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+
+    act(() => dismiss.blur());
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

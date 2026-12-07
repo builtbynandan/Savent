@@ -77,6 +77,75 @@ describe('Dashboard', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  it('shows neutral zeroes and contextual actions in an empty month', async () => {
+    const data = await dashboardApi.fetchDashboard('2026-08');
+    vi.mocked(dashboardApi.fetchDashboard).mockResolvedValue({
+      ...data,
+      summary: {
+        balance: '0.00',
+        income: '0.00',
+        expenses: '-0.00',
+        savings: '0.00',
+        savingsRate: 0,
+        transactionCount: 0,
+      },
+      budgets: {
+        allocated: '0.00',
+        spent: '0.00',
+        remaining: '0.00',
+        items: [],
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      <NotificationProvider>
+        <Dashboard categories={[groceries]} reloadKey={0} />
+      </NotificationProvider>,
+    );
+    await screen.findByRole('heading', { name: 'Start tracking this month' });
+    expect(screen.queryByText('-$0.00')).not.toBeInTheDocument();
+    expect(screen.queryByText('+$0.00')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Manage accounts' }),
+    ).toHaveAttribute('href', '#accounts');
+    expect(
+      screen.getByRole('link', { name: 'Record a transaction' }),
+    ).toHaveAttribute('href', '#transactions');
+    await user.click(screen.getByRole('button', { name: 'Set a budget' }));
+    expect(
+      screen.getByRole('combobox', { name: 'Budget category' }),
+    ).toHaveFocus();
+  });
+
+  it('identifies overspending in the summary and category row', async () => {
+    const data = await dashboardApi.fetchDashboard('2026-08');
+    vi.mocked(dashboardApi.fetchDashboard).mockResolvedValue({
+      ...data,
+      budgets: {
+        ...data.budgets,
+        remaining: '-0.01',
+        items: data.budgets.items.map((item) => ({
+          ...item,
+          remaining: '-0.01',
+          percentage: 100.01,
+          status: 'over_budget',
+        })),
+      },
+    });
+    render(
+      <NotificationProvider>
+        <Dashboard categories={[groceries]} reloadKey={0} />
+      </NotificationProvider>,
+    );
+
+    expect(await screen.findByText('$0.01 over budget')).toHaveClass(
+      'over-budget',
+    );
+    expect(
+      screen.getByText('100.0% used · $0.01 over budget'),
+    ).toBeInTheDocument();
+  });
+
   it('renders focused overview and report views', async () => {
     const { rerender } = render(
       <NotificationProvider>

@@ -1,4 +1,4 @@
-import type { AuthUser, LoginInput, RegisterInput } from '@savent/contracts';
+import { loginSchema, registerSchema, type AuthUser } from '@savent/contracts';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import { login, register } from '../api/auth';
@@ -11,33 +11,60 @@ type AuthPageProps = {
 export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    field?: string;
+  } | null>(null);
+
+  function validationAttributes(field: string) {
+    return error?.field === field
+      ? { 'aria-describedby': 'auth-form-error', 'aria-invalid': true as const }
+      : {};
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSubmitting(true);
     setError(null);
 
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') ?? '');
     const password = String(form.get('password') ?? '');
-
-    try {
-      const user =
-        mode === 'register'
-          ? await register({
+    const input =
+      mode === 'register'
+        ? {
+            mode,
+            parsed: registerSchema.safeParse({
               name: String(form.get('name') ?? ''),
               email,
               password,
-            } satisfies RegisterInput)
-          : await login({ email, password } satisfies LoginInput);
+            }),
+          }
+        : { mode, parsed: loginSchema.safeParse({ email, password }) };
+    if (!input.parsed.success) {
+      const { message, path } = input.parsed.error.issues[0];
+      const field = typeof path[0] === 'string' ? path[0] : undefined;
+      setError({ message, field });
+      if (field) {
+        const input = event.currentTarget.elements.namedItem(field);
+        if (input instanceof HTMLInputElement) input.focus();
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const user =
+        input.mode === 'register'
+          ? await register(input.parsed.data)
+          : await login(input.parsed.data);
       onAuthenticated(user);
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : 'Authentication could not be completed.',
-      );
+      setError({
+        message:
+          submitError instanceof Error
+            ? submitError.message
+            : 'Authentication could not be completed.',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -68,8 +95,10 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         <ThemeToggle />
       </div>
       <section className="auth-story">
-        <a className="brand auth-brand" href="/" aria-label="Savent home">
-          <span className="brand-mark">S</span>
+        <a className="brand auth-brand" href="/">
+          <span aria-hidden="true" className="brand-mark">
+            S
+          </span>
           <span>Savent</span>
         </a>
         <div>
@@ -143,12 +172,26 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           {mode === 'register' ? (
             <label>
               <span>Name</span>
-              <input autoComplete="name" name="name" required minLength={2} />
+              <input
+                autoComplete="name"
+                name="name"
+                required
+                minLength={2}
+                maxLength={120}
+                {...validationAttributes('name')}
+              />
             </label>
           ) : null}
           <label>
             <span>Email</span>
-            <input autoComplete="email" name="email" required type="email" />
+            <input
+              autoComplete="email"
+              name="email"
+              required
+              type="email"
+              maxLength={320}
+              {...validationAttributes('email')}
+            />
           </label>
           <label>
             <span>Password</span>
@@ -157,14 +200,16 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                 mode === 'login' ? 'current-password' : 'new-password'
               }
               minLength={8}
+              maxLength={128}
               name="password"
               required
               type="password"
+              {...validationAttributes('password')}
             />
           </label>
           {error ? (
-            <p className="form-error" role="alert">
-              {error}
+            <p className="form-error" id="auth-form-error" role="alert">
+              {error.message}
             </p>
           ) : null}
           <button
@@ -180,7 +225,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           </button>
         </form>
 
-        {mode === 'login' ? (
+        {import.meta.env.DEV && mode === 'login' ? (
           <p className="demo-hint">
             Demo: <strong>demo@savent.app</strong> / <strong>Demo1234!</strong>
           </p>

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   deleteTransactionResponseSchema,
   transactionOptionsResponseSchema,
@@ -284,10 +286,56 @@ export async function createTransaction(
   userId: string,
   input: CreateTransactionInput,
 ) {
+  const data = transactionData(userId, input);
+  if (input.requestId) {
+    // Derive the primary key in a per-user namespace. Browser retries can
+    // reuse the request ID without gaining control of another user's IDs.
+    const hash = createHash('sha256')
+      .update('savent:transaction-request\0')
+      .update(userId)
+      .update('\0')
+      .update(input.requestId)
+      .digest('hex');
+    const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+    const find = () =>
+      prisma.transaction.findFirst({
+        where: { id, userId },
+        include: transactionRelations,
+      });
+    let saved = await find();
+    if (!saved) {
+      await validateTransactionReferences(userId, input);
+      await prisma.transaction.createMany({
+        data: { ...data, id },
+        skipDuplicates: true,
+      });
+      saved = await find();
+    }
+    if (
+      !saved ||
+      saved.type !== data.type ||
+      saved.description !== data.description ||
+      !saved.amount.equals(data.amount) ||
+      saved.currency !== data.currency ||
+      saved.transactionDate.getTime() !== data.transactionDate.getTime() ||
+      saved.accountId !== data.accountId ||
+      saved.destinationAccountId !== data.destinationAccountId ||
+      saved.categoryId !== data.categoryId ||
+      saved.notes !== data.notes
+    ) {
+      throw new AppError(
+        'This save no longer matches the original transaction. Review your history before retrying.',
+        409,
+        'TRANSACTION_REQUEST_CONFLICT',
+      );
+    }
+    return transactionResponseSchema.parse({ data: mapTransaction(saved) });
+  }
+
   await validateTransactionReferences(userId, input);
 
   const createdTransaction = await prisma.transaction.create({
-    data: transactionData(userId, input),
+    data,
   });
   const transaction = await prisma.transaction.findUniqueOrThrow({
     where: { id: createdTransaction.id },
@@ -306,18 +354,37 @@ export async function updateTransaction(
 ) {
   const existing = await prisma.transaction.findFirst({
     where: { id, userId },
-    select: { id: true },
+    select: { updatedAt: true },
   });
 
   if (!existing) {
     throw new AppError('Transaction not found', 404, 'TRANSACTION_NOT_FOUND');
   }
 
+  const conflict = () =>
+    new AppError(
+      'This transaction changed since you opened it. Close and reopen it to review the latest version.',
+      409,
+      'TRANSACTION_CHANGED',
+    );
+  if (
+    input.expectedUpdatedAt !== undefined &&
+    new Date(input.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()
+  ) {
+    throw conflict();
+  }
+
   await validateTransactionReferences(userId, input);
-  await prisma.transaction.update({
-    where: { id },
-    data: transactionData(userId, input),
+  const updated = await prisma.transaction.updateMany({
+    where: { id, userId, updatedAt: existing.updatedAt },
+    data: {
+      ...transactionData(userId, input),
+      updatedAt: new Date(
+        Math.max(Date.now(), existing.updatedAt.getTime() + 1),
+      ),
+    },
   });
+  if (updated.count === 0) throw conflict();
 
   return getTransaction(userId, id);
 }

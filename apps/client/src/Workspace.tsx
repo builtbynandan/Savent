@@ -3,9 +3,10 @@ import {
   type Transaction,
   type TransactionsResponse,
 } from '@savent/contracts';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { logout } from './api/auth';
+import { ApiError } from './api/client';
 import {
   createTransaction,
   deleteTransaction,
@@ -26,7 +27,7 @@ import {
 } from './features/transactions/TransactionFilters';
 import { TransactionForm } from './features/transactions/TransactionForm';
 import { TransactionList } from './features/transactions/TransactionList';
-import { formatTransactionCurrency } from './features/transactions/format-currency';
+import { formatTransactionTotal } from './features/transactions/format-currency';
 
 type Options = Awaited<ReturnType<typeof fetchTransactionOptions>>;
 const emptyFilters: Filters = {
@@ -77,6 +78,10 @@ type WorkspaceProps = {
 
 export function Workspace({ user, onSignedOut }: WorkspaceProps) {
   const { notify } = useNotifications();
+  const pendingCreate = useRef<{
+    fingerprint: string;
+    requestId: string;
+  } | null>(null);
   const [result, setResult] = useState<TransactionsResponse>(emptyResult);
   const [options, setOptions] = useState<Options>({
     accounts: [],
@@ -170,7 +175,15 @@ export function Workspace({ user, onSignedOut }: WorkspaceProps) {
   }
 
   async function handleCreate(input: Parameters<typeof createTransaction>[0]) {
-    await createTransaction(input);
+    const fingerprint = JSON.stringify(input);
+    if (pendingCreate.current?.fingerprint !== fingerprint) {
+      pendingCreate.current = { fingerprint, requestId: crypto.randomUUID() };
+    }
+    await createTransaction({
+      ...input,
+      requestId: pendingCreate.current.requestId,
+    });
+    pendingCreate.current = null;
     notify('Transaction added.');
     setPage(1);
     refreshTransactions();
@@ -178,7 +191,16 @@ export function Workspace({ user, onSignedOut }: WorkspaceProps) {
 
   async function handleUpdate(input: Parameters<typeof updateTransaction>[1]) {
     if (!editing) return;
-    await updateTransaction(editing.id, input);
+    try {
+      await updateTransaction(editing.id, {
+        ...input,
+        expectedUpdatedAt: editing.updatedAt,
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'TRANSACTION_CHANGED')
+        refreshTransactions();
+      throw error;
+    }
     notify('Transaction updated.');
     setEditing(null);
     refreshTransactions();
@@ -249,8 +271,10 @@ export function Workspace({ user, onSignedOut }: WorkspaceProps) {
         Skip to main content
       </a>
       <header className="topbar">
-        <a className="brand" href="#overview" aria-label="Savent home">
-          <span className="brand-mark">S</span>
+        <a className="brand" href="#overview">
+          <span aria-hidden="true" className="brand-mark">
+            S
+          </span>
           <span>Savent</span>
         </a>
         <nav aria-label="Primary navigation">
@@ -334,17 +358,18 @@ export function Workspace({ user, onSignedOut }: WorkspaceProps) {
               <div
                 className="summary-cards"
                 aria-label="Filtered transaction summary"
+                role="group"
               >
                 <article>
                   <span>Income</span>
                   <strong className="positive">
-                    +{formatTransactionCurrency(result.summary.income)}
+                    {formatTransactionTotal(result.summary.income, 'income')}
                   </strong>
                 </article>
                 <article>
                   <span>Expenses</span>
                   <strong>
-                    -{formatTransactionCurrency(result.summary.expenses)}
+                    {formatTransactionTotal(result.summary.expenses, 'expense')}
                   </strong>
                 </article>
               </div>

@@ -161,8 +161,11 @@ export async function getSessionUser(token: string) {
   });
 
   if (!session) return null;
-  if (session.expiresAt <= new Date()) {
-    await prisma.session.delete({ where: { id: session.id } });
+  const now = new Date();
+  if (session.expiresAt <= now) {
+    await prisma.session.deleteMany({
+      where: { id: session.id, expiresAt: { lte: now } },
+    });
     return null;
   }
 

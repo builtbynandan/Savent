@@ -1,4 +1,5 @@
 export { apiErrorSchema, type ApiError } from './error.js';
+export { maxStoredAmount } from './money.js';
 
 export {
   accountArchiveSchema,

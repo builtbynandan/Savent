@@ -20,28 +20,37 @@ type Notification = {
 
 function NotificationItem({
   notification,
-  onDismiss,
+  dismiss,
 }: {
   notification: Notification;
-  onDismiss: () => void;
+  dismiss: (id: number) => void;
 }) {
+  const [isFocused, setIsFocused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+
   useEffect(() => {
-    const timer = window.setTimeout(onDismiss, 5000);
+    if (isFocused || isHovered) return;
+    const timer = window.setTimeout(() => dismiss(notification.id), 5000);
     return () => window.clearTimeout(timer);
-  }, [onDismiss]);
+  }, [dismiss, isFocused, isHovered, notification.id]);
 
   return (
     <div
       className={`notification ${notification.kind}`}
-      role={notification.kind === 'error' ? 'alert' : 'status'}
+      onBlur={() => setIsFocused(false)}
+      onFocus={() => setIsFocused(true)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
     >
       <span aria-hidden="true">
         {notification.kind === 'success' ? '✓' : '!'}
       </span>
-      <p>{notification.message}</p>
+      <p role={notification.kind === 'error' ? 'alert' : 'status'}>
+        {notification.message}
+      </p>
       <button
         aria-label="Dismiss notification"
-        onClick={onDismiss}
+        onClick={() => dismiss(notification.id)}
         type="button"
       >
         ×
@@ -64,8 +73,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notify(message, kind = 'success') {
         const id = Date.now() + Math.random();
         setNotifications((current) => [
-          ...current.slice(-2),
           { id, kind, message },
+          ...current.slice(0, 2),
         ]);
       },
     }),
@@ -74,19 +83,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationContext.Provider value={value}>
-      {children}
-      <div
-        aria-label="Notifications"
-        className="notification-region"
-        role="region"
-      >
-        {notifications.map((notification) => (
-          <NotificationItem
-            key={notification.id}
-            notification={notification}
-            onDismiss={() => dismiss(notification.id)}
-          />
-        ))}
+      <div className="application-frame">
+        <div className="application-view">{children}</div>
+        <div
+          aria-label="Notifications"
+          className="notification-region"
+          hidden={notifications.length === 0}
+          role="region"
+        >
+          {notifications.map((notification) => (
+            <NotificationItem
+              key={notification.id}
+              notification={notification}
+              dismiss={dismiss}
+            />
+          ))}
+        </div>
       </div>
     </NotificationContext.Provider>
   );

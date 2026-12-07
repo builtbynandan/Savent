@@ -1,4 +1,5 @@
 import {
+  maxStoredAmount,
   type AccountSummary,
   type CategorySummary,
   type CreateTransactionInput,
@@ -169,6 +170,7 @@ export function TransactionForm({
             <input
               id={amountId}
               inputMode="decimal"
+              max={maxStoredAmount}
               min="0.01"
               onChange={(event) => setAmount(event.target.value)}
               placeholder="0.00"

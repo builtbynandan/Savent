@@ -48,7 +48,7 @@
   align-items: center;
   background: var(--brand);
   border-radius: 11px;
-  color: white;
+  color: var(--on-brand);
   display: inline-flex;
   font-family: Georgia, serif;
   height: 36px;
@@ -826,7 +826,7 @@ main {
   background: var(--brand);
   border: 0;
   border-radius: 10px;
-  color: white;
+  color: var(--on-brand);
   cursor: pointer;
   font: inherit;
   font-size: 0.84rem;
@@ -864,7 +864,7 @@ main {
 .danger-button {
   background: var(--danger);
   border-color: var(--danger);
-  color: white;
+  color: var(--on-danger);
 }
 
 .form-actions .primary-button {
@@ -1095,17 +1095,28 @@ main {
   text-align: center;
 }
 
-.notification-region {
-  bottom: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: min(390px, calc(100vw - 32px));
-  pointer-events: none;
-  position: fixed;
-  right: 24px;
-  width: 100%;
-  z-index: 100;
+.application-frame {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.application-view {
+  min-width: 0;
+  overflow: auto;
+  scroll-padding-block: clamp(76px, 15vh, 118px) 12px;
+}
+
+.notification-region:not([hidden]) {
+  background: var(--background);
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  max-height: 30dvh;
+  overflow: auto;
+  padding: 8px max(16px, calc((100vw - 1240px) / 2));
 }
 
 .notification {
@@ -1119,8 +1130,8 @@ main {
   display: grid;
   gap: 11px;
   grid-template-columns: auto 1fr auto;
-  padding: 13px 14px;
-  pointer-events: auto;
+  padding: 3px 8px 3px 12px;
+  width: min(100%, 390px);
 }
 
 .notification.error {
@@ -1156,6 +1167,8 @@ main {
   color: var(--muted);
   cursor: pointer;
   font-size: 1.2rem;
+  min-height: 40px;
+  min-width: 40px;
   padding: 5px;
 }
 
@@ -1343,6 +1356,15 @@ main {
   box-shadow: 0 0 0 3px var(--brand-soft);
 }
 
+.auth-form input:focus-visible,
+.field input:not(.money-input input):focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible,
+.money-input:focus-within {
+  outline: 2px solid var(--brand-dark);
+  outline-offset: 2px;
+}
+
 .auth-submit {
   margin-top: 4px;
   min-height: 46px;
@@ -1490,6 +1512,39 @@ main {
   font-size: 0.7rem;
   font-weight: 750;
   padding: 7px 10px;
+}
+
+.dashboard-card-heading > .over-budget {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.getting-started {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+}
+
+.getting-started h2 {
+  color: var(--ink);
+  font-size: 1.05rem;
+  margin: 0 0 6px;
+}
+
+.getting-started p {
+  margin: 0;
+}
+
+.getting-started-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.getting-started-actions a {
+  text-decoration: none;
 }
 
 .budget-form {
@@ -1875,9 +1930,12 @@ main {
     padding: 5px;
   }
 
-  .notification-region {
-    bottom: 16px;
-    right: 16px;
+  .notification-region:not([hidden]) {
+    justify-items: stretch;
+  }
+
+  .notification {
+    width: 100%;
   }
 
   .auth-story {

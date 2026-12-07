@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isWithinStoredAmount, storedAmountLimitMessage } from './money.js';
+
 const moneyPattern = /^\d+(\.\d{1,2})?$/;
 
 export const monthSchema = z
@@ -18,7 +20,8 @@ export const budgetInputSchema = z.object({
   amount: z
     .string()
     .regex(moneyPattern, 'Use a positive amount with up to two decimal places')
-    .refine((value) => Number(value) > 0, 'Budget amount must be positive'),
+    .refine((value) => Number(value) > 0, 'Budget amount must be positive')
+    .refine(isWithinStoredAmount, storedAmountLimitMessage),
 });
 
 export const budgetProgressSchema = z.object({
