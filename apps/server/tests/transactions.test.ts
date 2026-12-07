@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   apiErrorSchema,
   transactionOptionsResponseSchema,
@@ -179,19 +181,21 @@ describe('transaction API', () => {
       created.id,
     );
 
+    const update = {
+      type: 'expense',
+      description: 'Updated lifecycle test',
+      amount: '18.75',
+      currency: account?.currency,
+      transactionDate: '2026-08-02T10:00:00.000Z',
+      accountId: account?.id,
+      destinationAccountId: null,
+      categoryId: category?.id,
+      notes: 'Edited in Cycle 2',
+      expectedUpdatedAt: created.updatedAt,
+    };
     const updateResponse = await authenticated
       .put(`/api/transactions/${created.id}`)
-      .send({
-        type: 'expense',
-        description: 'Updated lifecycle test',
-        amount: '18.75',
-        currency: account?.currency,
-        transactionDate: '2026-08-02T10:00:00.000Z',
-        accountId: account?.id,
-        destinationAccountId: null,
-        categoryId: category?.id,
-        notes: 'Edited in Cycle 2',
-      })
+      .send(update)
       .expect(200);
     expect(
       transactionResponseSchema.parse(updateResponse.body).data,
@@ -200,7 +204,51 @@ describe('transaction API', () => {
       amount: '18.75',
     });
 
+    const conflict = await authenticated
+      .put(`/api/transactions/${created.id}`)
+      .send({ ...update, amount: '99.99' })
+      .expect(409);
+    expect(conflict.body).toMatchObject({
+      error: { code: 'TRANSACTION_CHANGED' },
+    });
+    const latest = await authenticated
+      .get(`/api/transactions/${created.id}`)
+      .expect(200);
+    expect(transactionResponseSchema.parse(latest.body).data.amount).toBe(
+      '18.75',
+    );
+
     await authenticated.delete(`/api/transactions/${created.id}`).expect(200);
     await authenticated.get(`/api/transactions/${created.id}`).expect(404);
+  });
+
+  it('deduplicates concurrent replays of one transaction submission', async () => {
+    const options = transactionOptionsResponseSchema.parse(
+      (await authenticated.get('/api/transactions/options').expect(200)).body,
+    ).data;
+    const account = options.accounts[0];
+    const input = {
+      requestId: randomUUID(),
+      type: 'expense',
+      description: 'Retry after lost response',
+      amount: '8.75',
+      currency: account?.currency,
+      transactionDate: '2026-08-01T10:00:00.000Z',
+      accountId: account?.id,
+      categoryId: null,
+    };
+    const submit = () =>
+      authenticated.post('/api/transactions').send(input).expect(201);
+    const [one, two] = await Promise.all([submit(), submit()]);
+    const id = transactionResponseSchema.parse(one.body).data.id;
+    createdTransactionIds.push(id);
+    expect(transactionResponseSchema.parse(two.body).data.id).toBe(id);
+    const conflict = await authenticated
+      .post('/api/transactions')
+      .send({ ...input, amount: '11.13' })
+      .expect(409);
+    expect(conflict.body).toMatchObject({
+      error: { code: 'TRANSACTION_REQUEST_CONFLICT' },
+    });
   });
 });

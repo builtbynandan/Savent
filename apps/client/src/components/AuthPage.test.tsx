@@ -21,6 +21,26 @@ vi.mock('../api/auth');
 describe('AuthPage', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('explains a domain without a suffix before submitting registration', async () => {
+    const user = userEvent.setup();
+    renderAuthPage(vi.fn());
+
+    await user.click(screen.getByRole('tab', { name: 'Register' }));
+    await user.type(screen.getByLabelText('Name'), 'Test User');
+    await user.type(screen.getByLabelText('Email'), 'person@savent');
+    await user.type(screen.getByLabelText('Password'), 'strong-password');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter a valid email address',
+    );
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(
+      'Enter a valid email address',
+    );
+    expect(screen.getByLabelText('Email')).toHaveFocus();
+    expect(authApi.register).not.toHaveBeenCalled();
+  });
+
   it('signs in and returns the authenticated user', async () => {
     const user = userEvent.setup();
     const onAuthenticated = vi.fn();

@@ -43,6 +43,18 @@ describe('transaction contracts', () => {
     ).toThrow();
   });
 
+  it('rejects amounts beyond the stored decimal precision on create and update', () => {
+    for (const schema of [createTransactionSchema, updateTransactionSchema]) {
+      expect(
+        schema.safeParse({ ...transaction, amount: '999999999999.99' }).success,
+      ).toBe(true);
+      expect(
+        schema.safeParse({ ...transaction, amount: '1000000000000.00' })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it('rejects lowercase currency codes', () => {
     expect(() =>
       createTransactionSchema.parse({

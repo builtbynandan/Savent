@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isWithinStoredAmount, storedAmountLimitMessage } from './money.js';
+
 const moneyPattern = /^(0|[1-9]\d*)(\.\d{1,2})?$/;
 const currencyPattern = /^[A-Z]{3}$/;
 
@@ -23,7 +25,8 @@ const transactionInputSchema = z.object({
       moneyPattern,
       'Amount must be a positive decimal with up to 2 places',
     )
-    .refine((amount) => Number(amount) > 0, 'Amount must be greater than 0'),
+    .refine((amount) => Number(amount) > 0, 'Amount must be greater than 0')
+    .refine(isWithinStoredAmount, storedAmountLimitMessage),
   currency: z
     .string()
     .regex(currencyPattern, 'Currency must be a 3-letter uppercase code'),
@@ -34,7 +37,7 @@ const transactionInputSchema = z.object({
   notes: z.string().trim().max(500).nullable().optional(),
 });
 
-export const createTransactionSchema = transactionInputSchema.superRefine(
+const validatedTransactionSchema = transactionInputSchema.superRefine(
   (transaction, context) => {
     if (transaction.type === 'transfer' && !transaction.destinationAccountId) {
       context.addIssue({
@@ -65,7 +68,12 @@ export const createTransactionSchema = transactionInputSchema.superRefine(
   },
 );
 
-export const updateTransactionSchema = createTransactionSchema;
+export const createTransactionSchema = validatedTransactionSchema.safeExtend({
+  requestId: z.uuid().optional(),
+});
+export const updateTransactionSchema = validatedTransactionSchema.safeExtend({
+  expectedUpdatedAt: z.iso.datetime().optional(),
+});
 
 export const transactionSortSchema = z.enum([
   'date_desc',

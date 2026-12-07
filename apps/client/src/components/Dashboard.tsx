@@ -1,12 +1,14 @@
-import type {
-  BudgetInput,
-  BudgetProgress,
-  CategorySummary,
-  DashboardResponse,
+import {
+  maxStoredAmount,
+  type BudgetInput,
+  type BudgetProgress,
+  type CategorySummary,
+  type DashboardResponse,
 } from '@savent/contracts';
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -20,6 +22,10 @@ import {
 } from '../api/dashboard';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useNotifications } from './notification-context';
+import {
+  formatTransactionCurrency as currency,
+  formatTransactionTotal,
+} from '../features/transactions/format-currency';
 
 type DashboardData = DashboardResponse['data'];
 
@@ -29,11 +35,9 @@ type DashboardProps = {
   view?: 'overview' | 'reports';
 };
 
-function currency(value: string) {
-  return Number(value).toLocaleString('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
-  });
+function budgetBalance(value: string, positiveLabel: 'remaining' | 'left') {
+  const amount = Number(value);
+  return `${currency(Math.abs(amount))} ${amount < 0 ? 'over budget' : positiveLabel}`;
 }
 
 function monthLabel(month: string) {
@@ -61,6 +65,7 @@ export function Dashboard({
   view = 'overview',
 }: DashboardProps) {
   const { notify } = useNotifications();
+  const budgetCategory = useRef<HTMLSelectElement>(null);
   const [month, setMonth] = useState(() =>
     new Date().toISOString().slice(0, 7),
   );
@@ -233,6 +238,7 @@ export function Dashboard({
           <div
             className="kpi-grid"
             aria-label={`${monthLabel(data.month)} summary`}
+            role="group"
           >
             <article>
               <span>Current balance</span>
@@ -242,13 +248,15 @@ export function Dashboard({
             <article>
               <span>Monthly income</span>
               <strong className="positive">
-                +{currency(data.summary.income)}
+                {formatTransactionTotal(data.summary.income, 'income')}
               </strong>
               <small>{data.summary.transactionCount} transactions</small>
             </article>
             <article>
               <span>Monthly expenses</span>
-              <strong>-{currency(data.summary.expenses)}</strong>
+              <strong>
+                {formatTransactionTotal(data.summary.expenses, 'expense')}
+              </strong>
               <small>{monthLabel(data.month)}</small>
             </article>
             <article>
@@ -264,6 +272,41 @@ export function Dashboard({
             </article>
           </div>
 
+          {view === 'overview' &&
+          !error &&
+          data.summary.transactionCount === 0 &&
+          data.budgets.items.length === 0 ? (
+            <section
+              className="dashboard-card getting-started"
+              aria-labelledby="getting-started-title"
+            >
+              <div>
+                <h2 id="getting-started-title">Start tracking this month</h2>
+                <p>
+                  Use an existing account or add your own. Record income or
+                  spending, then set a category budget to track what’s left.
+                </p>
+              </div>
+              <div className="getting-started-actions">
+                <a className="primary-button" href="#transactions">
+                  Record a transaction
+                </a>
+                <a className="secondary-button" href="#accounts">
+                  Manage accounts
+                </a>
+                {expenseCategories.length > 0 ? (
+                  <button
+                    className="secondary-button"
+                    onClick={() => budgetCategory.current?.focus()}
+                    type="button"
+                  >
+                    Set a budget
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
           <div className="dashboard-grid single-view">
             {view === 'overview' ? (
               <section
@@ -275,7 +318,15 @@ export function Dashboard({
                     <p className="eyebrow">Monthly plan</p>
                     <h2 id="budget-title">Category budgets</h2>
                   </div>
-                  <span>{currency(data.budgets.remaining)} remaining</span>
+                  <span
+                    className={
+                      Number(data.budgets.remaining) < 0
+                        ? 'over-budget'
+                        : undefined
+                    }
+                  >
+                    {budgetBalance(data.budgets.remaining, 'remaining')}
+                  </span>
                 </div>
 
                 <form
@@ -287,6 +338,7 @@ export function Dashboard({
                     defaultValue={editing?.category.id ?? ''}
                     key={editing?.id ?? 'new'}
                     name="categoryId"
+                    ref={budgetCategory}
                     required
                   >
                     <option disabled value="">
@@ -302,6 +354,7 @@ export function Dashboard({
                     aria-label="Budget amount"
                     defaultValue={editing?.amount ?? ''}
                     key={`${editing?.id ?? 'new'}-amount`}
+                    max={maxStoredAmount}
                     min="0.01"
                     name="amount"
                     placeholder="Amount"
@@ -357,10 +410,7 @@ export function Dashboard({
                             {currency(budget.spent)} / {currency(budget.amount)}
                           </strong>
                         </div>
-                        <div
-                          className="budget-track"
-                          aria-label={`${budget.percentage}% used`}
-                        >
+                        <div aria-hidden="true" className="budget-track">
                           <span
                             className={budget.status}
                             style={{
@@ -371,7 +421,7 @@ export function Dashboard({
                         <div className="budget-row-footer">
                           <small>
                             {budget.percentage.toFixed(1)}% used ·{' '}
-                            {currency(budget.remaining)} left
+                            {budgetBalance(budget.remaining, 'left')}
                           </small>
                           <span>
                             {!budget.category.isArchived ? (
@@ -411,7 +461,8 @@ export function Dashboard({
                 </div>
                 <div
                   className="trend-chart"
-                  aria-label="Six month income and expense chart"
+                  role="img"
+                  aria-label={`Six-month income and expense chart. ${data.report.monthly.map((item) => `${item.label}: ${currency(item.income)} income, ${currency(item.expenses)} expenses`).join('; ')}.`}
                 >
                   {data.report.monthly.map((item) => (
                     <div className="trend-column" key={item.month}>

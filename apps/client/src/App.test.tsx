@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,6 +53,7 @@ describe('App shell', () => {
   beforeEach(() => {
     window.location.hash = '#overview';
     vi.clearAllMocks();
+    vi.mocked(logout).mockReset();
     vi.mocked(fetchCurrentUser).mockResolvedValue({
       id: '5bba1e8a-bd9b-498e-b243-220684364115',
       name: 'Ava Nguyen',
@@ -100,6 +101,24 @@ describe('App shell', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Your session expired. Sign in again to continue.',
     );
+  });
+
+  it('clears another open workspace when sign-out succeeds in a peer tab', async () => {
+    const user = userEvent.setup();
+    vi.mocked(logout).mockResolvedValueOnce({ success: true });
+    const origin = renderApp();
+    const peer = renderApp();
+
+    const signOut = await within(origin.container).findByRole('button', {
+      name: 'Sign out',
+    });
+    await within(peer.container).findByRole('button', { name: 'Sign out' });
+    await user.click(signOut);
+
+    expect(
+      await within(peer.container).findByText('Sign in to Savent'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('overview workspace')).not.toBeInTheDocument();
   });
 
   it('keeps account options errors visible when transaction history loads and retries them', async () => {

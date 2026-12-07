@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isWithinStoredAmount } from './money.js';
 import { accountTypeSchema } from './transaction.js';
 
 const signedMoneyPattern = /^-?(0|[1-9]\d*)(\.\d{1,2})?$/;
@@ -16,6 +17,10 @@ export const accountInputSchema = z.object({
     .regex(
       signedMoneyPattern,
       'Opening balance must have no more than 2 decimal places',
+    )
+    .refine(
+      isWithinStoredAmount,
+      'Opening balance must be between -$999,999,999,999.99 and $999,999,999,999.99',
     ),
 });
 

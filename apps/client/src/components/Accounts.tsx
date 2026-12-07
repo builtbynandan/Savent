@@ -1,7 +1,7 @@
-import type {
-  Account,
-  AccountType,
-  CreateAccountInput,
+import {
+  createAccountSchema,
+  type Account,
+  type AccountType,
 } from '@savent/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
 
@@ -48,17 +48,21 @@ function AccountForm({ account, onCancel, onSaved }: AccountFormProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const input: CreateAccountInput = {
-      name: String(form.get('name') ?? '').trim(),
-      type: String(form.get('type') ?? 'checking') as AccountType,
+    const input = createAccountSchema.safeParse({
+      name: String(form.get('name') ?? ''),
+      type: String(form.get('type') ?? 'checking'),
       currency: 'AUD',
       openingBalance: String(form.get('openingBalance') ?? '').trim(),
-    };
+    });
+    if (!input.success) {
+      setError(input.error.issues[0].message);
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {
-      if (account) await updateAccount(account.id, input);
-      else await createAccount(input);
+      if (account) await updateAccount(account.id, input.data);
+      else await createAccount(input.data);
       onSaved(account ? 'Account updated.' : 'Account added.');
     } catch (caught) {
       setError(

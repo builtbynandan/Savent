@@ -48,6 +48,30 @@ describe('authentication API', () => {
     );
   });
 
+  it('rejects simultaneous requests using the same expired session', async () => {
+    const email = `expired-${crypto.randomUUID()}@example.com`;
+    registeredEmails.push(email);
+    const agent = request.agent(app);
+    const response = await agent
+      .post('/api/auth/register')
+      .send({ name: 'Expired test', email, password: 'strong-password' })
+      .expect(201);
+    const { id } = authResponseSchema.parse(response.body).data.user;
+    await prisma.session.updateMany({
+      where: { userId: id },
+      data: { expiresAt: new Date(0) },
+    });
+    const responses = await Promise.all(
+      ['/api/accounts', '/api/transactions', '/api/auth/me'].map((path) =>
+        agent.get(path).expect(401),
+      ),
+    );
+    for (const result of responses)
+      expect(apiErrorSchema.parse(result.body).error.code).toBe(
+        'AUTHENTICATION_REQUIRED',
+      );
+  });
+
   it('registers a user with an isolated starter workspace and logs out', async () => {
     const email = `cycle3-${Date.now()}@example.com`;
     registeredEmails.push(email);
